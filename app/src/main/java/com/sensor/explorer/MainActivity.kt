@@ -54,7 +54,7 @@ class MainActivity : Activity(), SensorEventListener {
         scroll.addView(root)
         setContentView(scroll)
         val header = TextView(this).apply {
-            text = "🧭 مستكشف الحساسات\nافهم هاتفك واكتشف إمكاناته"
+            text = "🧭 مستكشف الحساسات\\nقراءات مباشرة من هاتفك"
             textSize = 23f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -63,7 +63,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         root.addView(header, match())
         val intro = TextView(this).apply {
-            text = "قراءات مباشرة من حساسات جهازك. قد تختلف الحساسات من هاتف لآخر."
+            text = "قراءات مباشرة من حساسات جهازك. حرّك الهاتف أو غيّر الإضاءة لاختبار الحساسات."
             textSize = 14f
             setTextColor(Color.rgb(55, 70, 90))
             setPadding(dp(4), dp(16), dp(4), dp(12))
@@ -72,11 +72,11 @@ class MainActivity : Activity(), SensorEventListener {
         compassValue = addCard("اتجاه البوصلة", "حرّك الهاتف ببطء بشكل أفقي", "بانتظار قراءة الاتجاه…")
         sensors.forEach { info ->
             val sensor = manager.getDefaultSensor(info.type)
-            val status = if (sensor == null) "غير متوفر في هذا الهاتف" else "متوفر • بانتظار القراءة"
+            val status = if (sensor == null) "هذا المستشعر غير موجود في الهاتف" else "المستشعر موجود • جارٍ تشغيله…"
             values[info.type] = addCard(info.title, info.detail, status)
         }
         val note = TextView(this).apply {
-            text = "ملاحظة: مستشعر التقارب يعطي كشفاً قريباً/بعيداً، ولا يقيس المسافة الدقيقة إلى الحائط. التطبيق لا يستخدم الكاميرا أو الإنترنت."
+            text = "ملاحظة: مستشعر التقارب يكشف وجود جسم قريب أو بعيد ولا يقيس المسافة الدقيقة إلى الحائط. التطبيق لا يستخدم الكاميرا أو الإنترنت."
             textSize = 13f
             setTextColor(Color.rgb(75, 85, 100))
             setPadding(dp(8), dp(18), dp(8), dp(8))
@@ -109,7 +109,9 @@ class MainActivity : Activity(), SensorEventListener {
             textSize = 15f
             setTextColor(Color.rgb(18, 125, 95))
         }
-        card.addView(heading); card.addView(description); card.addView(reading)
+        card.addView(heading)
+        card.addView(description)
+        card.addView(reading)
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lp.bottomMargin = dp(10)
         root.addView(card, lp)
@@ -118,7 +120,20 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
-        sensors.forEach { info -> manager.getDefaultSensor(info.type)?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI) } }
+        sensors.forEach { info ->
+            val output = values[info.type] ?: return@forEach
+            val sensor = manager.getDefaultSensor(info.type)
+            if (sensor == null) {
+                output.text = "غير متوفر في هذا الهاتف"
+                return@forEach
+            }
+            val registered = manager.registerListener(this, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+            output.text = if (registered) {
+                "تم تفعيل المستشعر • في انتظار أول قراءة"
+            } else {
+                "تعذّر تشغيل المستشعر • أعد فتح التطبيق"
+            }
+        }
     }
 
     override fun onPause() {
@@ -129,10 +144,14 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         val info = sensors.firstOrNull { it.type == event.sensor.type } ?: return
         val formatted = when (event.sensor.type) {
-            Sensor.TYPE_PROXIMITY -> if (event.values[0] < event.sensor.maximumRange) "قريب • ${fmt(event.values[0])} cm" else "بعيد"
+            Sensor.TYPE_PROXIMITY -> {
+                val distance = event.values.firstOrNull() ?: return
+                if (distance < event.sensor.maximumRange) "قريب • ${fmt(distance)} cm" else "بعيد • ${fmt(distance)} cm"
+            }
             Sensor.TYPE_LIGHT -> "${fmt(event.values[0])} lux"
             Sensor.TYPE_PRESSURE -> "${fmt(event.values[0])} hPa"
-            else -> event.values.take(3).joinToString("   ") { fmt(it) } + if (info.unit.isNotEmpty()) " ${info.unit}" else ""
+            else -> event.values.take(3).joinToString("   ") { fmt(it) } +
+                if (info.unit.isNotEmpty()) " ${info.unit}" else ""
         }
         values[event.sensor.type]?.text = formatted
         when (event.sensor.type) {
