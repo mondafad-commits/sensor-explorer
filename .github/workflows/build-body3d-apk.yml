@@ -1,0 +1,35 @@
+name: Build Body Human APK
+on:
+  push:
+    paths:
+      - 'body3d/**'
+      - '.github/workflows/build-body3d-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Prepare app assets
+        run: |
+          mkdir -p body3d/android/app/src/main/assets/body3d
+          cp body3d/index.html body3d/android/app/src/main/assets/body3d/index.html
+      - name: Build debug APK
+        working-directory: body3d/android
+        run: gradle assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: body-human-arabic-apk
+          path: body3d/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
